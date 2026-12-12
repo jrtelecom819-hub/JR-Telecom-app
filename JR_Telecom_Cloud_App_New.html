@@ -72,6 +72,7 @@ footer{text-align:center;padding:25px;color:#777;font-size:11px}
 <main>
 <section id="dashboard" class="page">
   <h2>ড্যাশবোর্ড</h2>
+  <div class="card" id="deliveryReminderCard" style="margin-bottom:14px"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h3 style="margin:0 0 4px">ডেলিভারি রিমাইন্ডার</h3><div class="muted" id="deliveryReminderStatus">ডেলিভারির তারিখের কাজ এখানে দেখাবে।</div></div><button type="button" class="secondary" id="enableDeliveryNotifications" onclick="enableDeliveryNotifications()">নোটিফিকেশন চালু করুন</button></div><div id="deliveryReminderList" style="margin-top:10px"></div></div>
   <div class="grid" id="stats"></div>
   <div class="card hidden" id="statDetails" style="margin-top:12px"><div class="actions" style="justify-content:space-between;margin-top:0"><h3 id="statDetailsTitle">বিস্তারিত</h3><button class="secondary" onclick="closeStatDetails()">বন্ধ করুন</button></div><div id="statDetailsBody"></div></div>
   <div class="card" style="margin-top:14px"><div class="actions" style="justify-content:space-between;margin-top:0"><h3>কাজের সিরিয়াল তালিকা</h3><button class="secondary" id="recentToggle" onclick="toggleRecent()">লুকান</button></div><div id="recent"></div></div>
@@ -182,7 +183,9 @@ footer{text-align:center;padding:25px;color:#777;font-size:11px}
 
 
 <section id="reports" class="page hidden">
-  <h2>রিপোর্ট</h2><div class="grid" id="reportStats"></div>
+  <h2>রিপোর্ট</h2>
+  <div class="card"><h3>তারিখ দিয়ে কাজ ও আয়ের হিসাব খুঁজুন</h3><div class="formgrid"><div class="field"><label for="dailySearchDate">যে তারিখের হিসাব দেখতে চান</label><input id="dailySearchDate" type="date"></div><div class="field" style="align-self:end"><button type="button" onclick="searchDailyRecords()">এই তারিখের হিসাব দেখুন</button></div></div><div id="dailySearchResults" aria-live="polite"><div class="muted">তারিখ নির্বাচন করে হিসাব দেখুন।</div></div></div>
+  <div class="grid" id="reportStats"></div>
   <div class="card"><h3>সব কাজের হিসাব</h3><div id="reportTable"></div><div class="actions no-print"><button onclick="window.print()">রিপোর্ট প্রিন্ট করুন</button><button class="secondary" onclick="exportCSV()">CSV ডাউনলোড</button></div></div>
 </section>
 
@@ -257,7 +260,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function go(page){document.querySelectorAll(".page").forEach(x=>x.classList.add("hidden"));$(page).classList.remove("hidden");document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));renderAll()}
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 function save(){localStorage.setItem("jrtelecom_data",JSON.stringify(data));renderAll();if(window.syncCloud)window.syncCloud(true)}
-function addJob(e){e.preventDefault();const f=new FormData(e.target),v=Object.fromEntries(f.entries());const job={id:uid(),...v,fee:+v.fee||0,partsCost:+v.partsCost||0,bill:+v.bill||0,paid:+v.paid||0,date:v.date||today(),status:v.status||"কাজ চলছে"};job.due=Math.max(0,job.bill-job.paid);data.jobs.unshift(job);save();e.target.reset();$("jobDate").value=today();alert("নতুন কাজ সংরক্ষণ হয়েছে।");go("jobs")}
+function addJob(e){e.preventDefault();const f=new FormData(e.target),v=Object.fromEntries(f.entries());const job={id:uid(),...v,fee:+v.fee||0,partsCost:+v.partsCost||0,bill:+v.bill||0,paid:+v.paid||0,date:v.date||today(),status:v.status||"কাজ চলছে"};job.due=Math.max(0,job.bill-job.paid);job.payments=job.paid>0?[{date:job.date,amount:job.paid}]:[];data.jobs.unshift(job);save();e.target.reset();$("jobDate").value=today();alert("নতুন কাজ সংরক্ষণ হয়েছে।");go("jobs")}
 function addExpense(e){e.preventDefault();const v=Object.fromEntries(new FormData(e.target));data.expenses.unshift({id:uid(),...v,amount:+v.amount,date:v.date||today()});save();e.target.reset();$("expenseDate").value=today()}
 function addPart(e){e.preventDefault();const v=Object.fromEntries(new FormData(e.target));data.parts.unshift({id:uid(),...v,qty:+v.qty,cost:+v.cost||0,price:+v.price||0});save();e.target.reset()}
 function addLoan(e){e.preventDefault();const v=Object.fromEntries(new FormData(e.target));data.loans=data.loans||[];data.loans.unshift({id:uid(),person:v.person,amount:+v.amount||0,date:v.date||today(),note:v.note||""});save();e.target.reset();$("loanDate").value=today();alert("হাওলাতের তথ্য সংরক্ষণ হয়েছে।")}
@@ -272,15 +275,17 @@ function addQuick(e){e.preventDefault();const v=Object.fromEntries(new FormData(
 $("jobForm").addEventListener("submit",addJob);$("partOrderForm").addEventListener("submit",addPartOrder);$("needForm").addEventListener("submit",addNeed);$("loanForm").addEventListener("submit",addLoan);$("quickForm").addEventListener("submit",addQuick);$("expenseForm").addEventListener("submit",addExpense);$("partForm").addEventListener("submit",addPart);
 function del(type,id){if(!confirm("এই তথ্যটি মুছে ফেলবেন?"))return;data[type]=data[type].filter(x=>x.id!==id);save()}
 function setStatus(id,status){const j=data.jobs.find(x=>x.id===id);if(!j)return;j.status=status;if(isCompletedJob(j))j.deliveryDate=today();save()}
-function payJob(id){const j=data.jobs.find(x=>x.id===id);if(!j)return;const n=Number(prompt("আর কত টাকা জমা নিলেন?",j.due||0));if(!Number.isFinite(n)||n<=0)return;j.paid+=n;j.due=Math.max(0,j.bill-j.paid);save()}
-function editJob(id){const j=data.jobs.find(x=>x.id===id);if(!j)return;const customer=prompt("কাস্টমারের নাম",j.customer);if(customer===null)return;const phone=prompt("মোবাইল নম্বর",j.phone||"");if(phone===null)return;const device=prompt("ডিভাইস / মডেল",j.device||"");if(device===null)return;const problem=prompt("সমস্যা / কাজের বিবরণ",j.problem||"");if(problem===null)return;const bill=prompt("মোট বিল (টাকা)",j.bill);if(bill===null)return;const partsCost=prompt("পার্টস খরচ (টাকা)",j.partsCost||0);if(partsCost===null)return;const fee=prompt("সার্ভিস চার্জ (টাকা)",j.fee||0);if(fee===null)return;const paid=prompt("এ পর্যন্ত জমা (টাকা)",j.paid||0);if(paid===null)return;const date=prompt("কাজ জমার তারিখ (YYYY-MM-DD)",j.date||"");if(date===null)return;const deliveryDate=prompt("ডেলিভারির তারিখ (YYYY-MM-DD)",j.deliveryDate||"");if(deliveryDate===null)return;const status=prompt("অবস্থা লিখুন: কাজ চলছে / সম্পন্ন / ডেলিভারি হয়েছে",j.status||"কাজ চলছে");if(status===null)return;const note=prompt("অতিরিক্ত নোট",j.note||"");if(note===null)return;Object.assign(j,{customer,phone,device,problem,bill:Number(bill)||0,partsCost:Number(partsCost)||0,fee:Number(fee)||0,paid:Number(paid)||0,date,deliveryDate,status,note,due:Math.max(0,(Number(bill)||0)-(Number(paid)||0))});if(isCompletedJob(j)&&!j.deliveryDate)j.deliveryDate=today();save()}
+function payJob(id){const j=data.jobs.find(x=>x.id===id);if(!j)return;const n=Number(prompt("আর কত টাকা জমা নিলেন?",j.due||0));if(!Number.isFinite(n)||n<=0)return;j.paid+=n;j.payments=Array.isArray(j.payments)?j.payments:[];j.payments.push({date:today(),amount:n});j.due=Math.max(0,j.bill-j.paid);save()}
+function editJob(id){const j=data.jobs.find(x=>x.id===id);if(!j)return;const oldPaid=Number(j.paid)||0;const customer=prompt("কাস্টমারের নাম",j.customer);if(customer===null)return;const phone=prompt("মোবাইল নম্বর",j.phone||"");if(phone===null)return;const device=prompt("ডিভাইস / মডেল",j.device||"");if(device===null)return;const problem=prompt("সমস্যা / কাজের বিবরণ",j.problem||"");if(problem===null)return;const bill=prompt("মোট বিল (টাকা)",j.bill);if(bill===null)return;const partsCost=prompt("পার্টস খরচ (টাকা)",j.partsCost||0);if(partsCost===null)return;const fee=prompt("সার্ভিস চার্জ (টাকা)",j.fee||0);if(fee===null)return;const paid=prompt("এ পর্যন্ত জমা (টাকা)",j.paid||0);if(paid===null)return;const date=prompt("কাজ জমার তারিখ (YYYY-MM-DD)",j.date||"");if(date===null)return;const deliveryDate=prompt("ডেলিভারির তারিখ (YYYY-MM-DD)",j.deliveryDate||"");if(deliveryDate===null)return;const status=prompt("অবস্থা লিখুন: কাজ চলছে / সম্পন্ন / ডেলিভারি হয়েছে",j.status||"কাজ চলছে");if(status===null)return;const note=prompt("অতিরিক্ত নোট",j.note||"");if(note===null)return;Object.assign(j,{customer,phone,device,problem,bill:Number(bill)||0,partsCost:Number(partsCost)||0,fee:Number(fee)||0,paid:Number(paid)||0,date,deliveryDate,status,note,due:Math.max(0,(Number(bill)||0)-(Number(paid)||0))});if((Number(paid)||0)!==oldPaid){j.payments=Array.isArray(j.payments)?j.payments:[];j.payments.push({date:today(),amount:(Number(paid)||0)-oldPaid,adjustment:true})}if(isCompletedJob(j)&&!j.deliveryDate)j.deliveryDate=today();save()}
 function editExpense(id){const x=data.expenses.find(v=>v.id===id);if(!x)return;const title=prompt("খরচের বিবরণ",x.title||"");if(title===null)return;const amount=prompt("টাকার পরিমাণ",x.amount??0);if(amount===null)return;const date=prompt("তারিখ (YYYY-MM-DD)",x.date||"");if(date===null)return;const category=prompt("ক্যাটাগরি",x.category||"অন্যান্য");if(category===null)return;Object.assign(x,{title,amount:Number(amount)||0,date,category});save()}
 function editQuick(id){const x=data.quickJobs.find(v=>v.id===id);if(!x)return;const work=prompt("কাজের বিবরণ",x.work||"");if(work===null)return;const received=prompt("পেয়েছেন (টাকা)",x.received??0);if(received===null)return;const profit=prompt("লাভ (টাকা)",x.profit??0);if(profit===null)return;const date=prompt("তারিখ (YYYY-MM-DD)",x.date||"");if(date===null)return;Object.assign(x,{work,received:Number(received)||0,profit:Number(profit)||0,date});save()}
 function editPart(id){const x=data.parts.find(v=>v.id===id);if(!x)return;const name=prompt("পার্টসের নাম",x.name||"");if(name===null)return;const qty=prompt("স্টক পরিমাণ",x.qty??0);if(qty===null)return;const cost=prompt("প্রতি পিস ক্রয়মূল্য",x.cost??0);if(cost===null)return;const price=prompt("প্রতি পিস বিক্রয়মূল্য",x.price??0);if(price===null)return;Object.assign(x,{name,qty:Number(qty)||0,cost:Number(cost)||0,price:Number(price)||0});save()}
 function editLoan(id){const x=(data.loans||[]).find(v=>v.id===id);if(!x)return;const person=prompt("কার কাছ থেকে নিয়েছেন",x.person||"");if(person===null)return;const amount=prompt("টাকার পরিমাণ",x.amount??0);if(amount===null)return;const date=prompt("তারিখ (YYYY-MM-DD)",x.date||"");if(date===null)return;const note=prompt("বিস্তারিত / নোট",x.note||"");if(note===null)return;Object.assign(x,{person,amount:Number(amount)||0,date,note});save()}
 function editNeed(id){const x=(data.shopNeeds||[]).find(v=>v.id===id);if(!x)return;const item=prompt("মালামালের নাম",x.item||"");if(item===null)return;const qty=prompt("পরিমাণ",x.qty||"");if(qty===null)return;const note=prompt("নোট",x.note||"");if(note===null)return;Object.assign(x,{item,qty,note});save()}
 function editPartOrder(id){const o=(data.partOrders||[]).find(x=>x.id===id);if(!o)return;const customer=prompt("কাস্টমারের নাম",o.customer);if(customer===null)return;const date=prompt("তারিখ (YYYY-MM-DD)",o.date);if(date===null)return;const device=prompt("ডিভাইসের নাম",o.device);if(device===null)return;const itemLines=(o.items||[]).map(x=>`${x.item}|${x.amount}`).join("\n");const raw=prompt("প্রতিটি মাল আলাদা লাইনে লিখুন: নাম|দাম",itemLines);if(raw===null)return;const items=raw.split(/\n/).map(line=>{const k=line.lastIndexOf('|');return k<0?null:{item:line.slice(0,k).trim(),amount:Number(line.slice(k+1).trim())||0}}).filter(x=>x&&x.item);if(!items.length){alert("অন্তত একটি মাল ও দাম লিখুন।");return}const note=prompt("অতিরিক্ত নোট",o.note||"");if(note===null)return;Object.assign(o,{customer,date,device,items,total:items.reduce((a,x)=>a+x.amount,0),note});save()}
-function partOrderReceipt(id){const o=(data.partOrders||[]).find(x=>x.id===id);if(!o)return;const w=window.open("","_blank");if(!w){alert("রসিদ খুলতে পপ-আপ অনুমতি দিন।");return}w.document.write(`<html><head><meta charset="utf-8"><title>J.R Telecom Order Receipt</title><style>body{font-family:Arial;padding:24px;color:#222}h2{color:#9a742d}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}</style></head><body><h2>J.R TELECOM</h2><p>MOBILE SERVICE • REPAIR • ACCESSORIES<br>Tista, Lalmonirhat · 01826339776</p><hr><h3>মালের অর্ডার রসিদ</h3><p>কাস্টমার: ${esc(o.customer)}<br>ডিভাইস: ${esc(o.device)}<br>তারিখ: ${esc(o.date)}</p><table><tr><th>মালামাল</th><th>দাম</th></tr>${(o.items||[]).map(x=>`<tr><td>${esc(x.item)}</td><td>${money(x.amount)}</td></tr>`).join("")}<tr><th>মোট</th><th>${money(o.total)}</th></tr></table><p>${esc(o.note||"")}</p><p>ধন্যবাদ।</p><script>window.print()<\/script></body></html>`);w.document.close()}
+function partOrderReceipt(id){const o=(data.partOrders||[]).find(x=>x.id===id);if(!o)return;const w=window.open("","_blank");if(!w){alert("রসিদ খুলতে পপ-আপ অনুমতি দিন।");return}w.document.write(`<html><head><meta charset="utf-8"><title>J.R Telecom Order Receipt</title><style>body{font-family:Arial;padding:24px;color:#222}h2{color:#9a742d}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left}</style></head><body><h2>J.R TELECOM</h2><p>MOBILE SERVICE • REPAIR • ACCESSORIES<br>Tista, Lalmonirhat · 01826339776</p><hr><h3>মালের অর্ডার রসিদ</h3><p>কাস্টমার: ${esc(o.customer)}<br>ডিভাইস: ${esc(o.device)}<br>তারিখ: ${esc(o.date)}</p><table><tr><th>মালামাল</th><th>দাম</th></tr>${(o.items||[]).map(x=>`<tr><td>${esc(x.item)}</td><td>${money(x.amount)}</td></tr>`).join("")}<tr><th>মোট</th><th>${money(o.total)}</th></tr></table><p>${esc(o.note||"")}</p><p>ধন্যবাদ।</p><script>window.print()<\/script>
+
+</body></html>`);w.document.close()}
 function jobRows(rows){if(!rows.length)return '<div class="empty">এখনো কোনো কাজ যোগ হয়নি।</div>';return `<div class="tablewrap"><table><thead><tr><th>কাস্টমার / ডিভাইস</th><th>বিল</th><th>জমা</th><th>বাকি</th><th>অবস্থা / কাজ</th></tr></thead><tbody>${rows.map(j=>`<tr><td><b>${esc(j.customer)}</b><br>${esc(j.phone)}<br><span class="muted">${esc(j.device)} · ${esc(j.problem)}</span><br><span class="muted">${esc(j.date)}</span></td><td>${money(j.bill)}</td><td>${money(j.paid)}</td><td class="${j.due?'negative':'positive'}">${money(j.due)}</td><td><select onchange="setStatus('${j.id}',this.value)"><option value="কাজ চলছে" ${j.status==="কাজ চলছে"?"selected":""}>কাজ চলছে</option><option value="সম্পন্ন" ${j.status==="সম্পন্ন"?"selected":""}>সম্পন্ন</option><option value="ডেলিভারি হয়েছে" ${j.status==="ডেলিভারি হয়েছে"?"selected":""}>ডেলিভারি হয়েছে</option></select><div class="job-actions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px;min-width:150px"><button type="button" class="secondary" onclick="editJob('${j.id}')">এডিট</button><button type="button" class="secondary" onclick="payJob('${j.id}')">জমা</button><button type="button" class="secondary" onclick="receipt('${j.id}')">রসিদ</button><button type="button" class="danger" onclick="del('jobs','${j.id}')">মুছুন</button></div></td></tr>`).join("")}</tbody></table></div>`}
 function renderJobs(){const q=($("jobSearch")?.value||"").toLowerCase(),s=$("statusFilter")?.value||"";const rows=data.jobs.filter(j=>(!s||j.status===s)&&[j.customer,j.phone,j.device,j.problem].join(" ").toLowerCase().includes(q));$("jobsTable").innerHTML=jobRows(rows);applyListToggles()}
 window.renderJobs=renderJobs;window.setStatus=setStatus;window.payJob=payJob;window.editJob=editJob;window.editPartOrder=editPartOrder;window.editExpense=editExpense;window.editQuick=editQuick;window.editPart=editPart;window.editLoan=editLoan;window.editNeed=editNeed;window.partOrderReceipt=partOrderReceipt;window.del=del;
@@ -327,5 +332,70 @@ window.exportCSV=()=>{const rows=[["Type","Customer","Phone","Device/Work","Prob
 $("jobDate").value=today();$("expenseDate").value=today();$("quickDate").value=today();$("loanDate").value=today();$("partOrderDate").value=today();addPartOrderRow();renderAll();applyLanguage();
 let lastDhakaDate=today();
 setInterval(()=>{const currentDhakaDate=today();if(currentDhakaDate!==lastDhakaDate){lastDhakaDate=currentDhakaDate;$("partOrderDate").value=today();renderAll();}},30000);
+</script>
+<script>
+(function(){
+  const byId=id=>document.getElementById(id);
+  const safeMoney=n=>"৳"+(Number(n)||0).toLocaleString("en-BD");
+  const safeText=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const bdToday=()=>{const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${v.year}-${v.month}-${v.day}`};
+  function currentData(){return window.data||{jobs:[],quickJobs:[],expenses:[]}}
+  function completed(j){return ["সম্পন্ন","ডেলিভারি হয়েছে","ডেলিভারি সম্পন্ন","completed","delivered","complete"].includes(String(j.status||"").trim().toLowerCase())}
+  function runDeliveryReminderCheck(){
+    const d=currentData(),today=bdToday();
+    const due=(d.jobs||[]).filter(j=>j.deliveryDate && j.deliveryDate<=today && !completed(j));
+    const list=byId("deliveryReminderList"),status=byId("deliveryReminderStatus");
+    if(!list||!status)return;
+    status.textContent=due.length?`${due.length}টি কাজের ডেলিভারির তারিখ এসে গেছে বা পার হয়েছে।`:'আজ ডেলিভারি দেওয়ার মতো কোনো বাকি কাজ নেই।';
+    list.innerHTML=due.length?due.map(j=>`<div style="padding:9px 0;border-top:1px solid var(--border)"><b>${safeText(j.customer||'নাম নেই')}</b> · ${safeText(j.device||'')}<br><span class="muted">ডেলিভারি: ${safeText(j.deliveryDate)} · অবস্থা: ${safeText(j.status||'কাজ চলছে')}</span></div>`).join(''):'<div class="muted">সব ঠিক আছে। নতুন ডেলিভারি তারিখ দিলে এখানে মনে করিয়ে দেবে।</div>';
+    if(!due.length || !('Notification' in window) || Notification.permission!=="granted")return;
+    due.forEach(j=>{
+      const key=`jr_delivery_notice_${j.id}_${j.deliveryDate}`;
+      if(localStorage.getItem(key)==="1")return;
+      try{
+        const n=new Notification("J.R Telecom — ডেলিভারি রিমাইন্ডার",{body:`${j.customer||'কাস্টমার'} · ${j.device||'ডিভাইস'} — ডেলিভারির তারিখ ${j.deliveryDate}`});
+        n.onclick=()=>{window.focus();if(typeof window.go==="function")window.go('jobs');n.close()};
+        localStorage.setItem(key,"1");
+      }catch(e){console.warn("Delivery notification failed",e)}
+    });
+  }
+  window.enableDeliveryNotifications=async function(){
+    if(!("Notification" in window)){alert("এই ব্রাউজারে নোটিফিকেশন সুবিধা নেই। অ্যাপের ড্যাশবোর্ডে ডেলিভারি রিমাইন্ডার দেখা যাবে।");return}
+    try{const permission=await Notification.requestPermission();if(permission==="granted"){alert("ডেলিভারি নোটিফিকেশন চালু হয়েছে। রিমাইন্ডার দেখতে অ্যাপটি মাঝে মাঝে খুলে রাখুন।");runDeliveryReminderCheck()}else{alert("নোটিফিকেশন অনুমতি দেওয়া হয়নি। ড্যাশবোর্ডে ডেলিভারি রিমাইন্ডার দেখা যাবে।")}}catch(e){alert("নোটিফিকেশন চালু করা যায়নি। ড্যাশবোর্ডে রিমাইন্ডার দেখা যাবে।")}
+  };
+  window.searchDailyRecords=function(){
+    const date=byId("dailySearchDate")?.value;
+    const out=byId("dailySearchResults");
+    if(!out)return;
+    if(!date){out.innerHTML='<div class="negative">আগে একটি তারিখ নির্বাচন করুন।</div>';return}
+    const d=currentData();
+    const jobs=(d.jobs||[]).filter(j=>j.date===date || j.deliveryDate===date || (Array.isArray(j.payments)&&j.payments.some(p=>p.date===date)));
+    const workJobs=jobs.filter(j=>j.date===date || j.deliveryDate===date);
+    const quick=(d.quickJobs||[]).filter(x=>x.date===date);
+    const expenses=(d.expenses||[]).filter(x=>x.date===date);
+    const jobBill=workJobs.reduce((a,j)=>a+(Number(j.bill)||0),0);
+    const jobPaid=jobs.reduce((a,j)=>a+(Array.isArray(j.payments)?j.payments.filter(p=>p.date===date).reduce((n,p)=>n+(Number(p.amount)||0),0):(j.date===date?(Number(j.paid)||0):0)),0);
+    const jobDue=workJobs.reduce((a,j)=>a+Math.max(0,(Number(j.bill)||0)-(Number(j.paid)||0)),0);
+    const quickIncome=quick.reduce((a,x)=>a+(Number(x.received)||0),0);
+    const expenseTotal=expenses.reduce((a,x)=>a+(Number(x.amount)||0),0);
+    const completedProfit=workJobs.filter(j=>completed(j)&&(j.deliveryDate||j.date)===date).reduce((a,j)=>a+(Number(j.bill)||0)-(Number(j.partsCost)||0),0);
+    const quickProfit=quick.reduce((a,x)=>a+(Number(x.profit)||0),0);
+    const totalIncome=jobPaid+quickIncome;
+    const profit=completedProfit+quickProfit-expenseTotal;
+    const stats=`<div class="grid" style="margin:10px 0"><div class="stat"><small>কাজের সংখ্যা</small><strong>${workJobs.length+quick.length}</strong></div><div class="stat"><small>কাজের মোট বিল</small><strong>${safeMoney(jobBill)}</strong></div><div class="stat"><small>বর্তমানে জমা + দ্রুত হিসাব</small><strong>${safeMoney(totalIncome)}</strong></div><div class="stat"><small>কাজের বাকি</small><strong>${safeMoney(jobDue)}</strong></div><div class="stat"><small>খরচ</small><strong>${safeMoney(expenseTotal)}</strong></div><div class="stat"><small>আনুমানিক লাভ</small><strong>${safeMoney(profit)}</strong></div></div>`;
+    const jobRows=jobs.map(j=>`<tr><td>${safeText(j.customer||'')}</td><td>${safeText(j.device||'')}</td><td>${safeText(j.date||'')}</td><td>${safeText(j.deliveryDate||'—')}</td><td>${safeMoney(j.bill)}</td><td>${safeMoney(j.paid)}</td><td>${safeMoney(Math.max(0,(Number(j.bill)||0)-(Number(j.paid)||0)))}</td><td>${safeText(j.status||'')}</td></tr>`).join('');
+    const quickRows=quick.map(x=>`<tr><td>${safeText(x.work||'')}</td><td>${safeMoney(x.received)}</td><td>${safeMoney(x.profit)}</td></tr>`).join('');
+    const expenseRows=expenses.map(x=>`<tr><td>${safeText(x.title||'')}</td><td>${safeText(x.category||'')}</td><td>${safeMoney(x.amount)}</td></tr>`).join('');
+    out.innerHTML=stats+`<p class="muted">কাজের তারিখ, ডেলিভারির তারিখ অথবা টাকা জমার তারিখ ${safeText(date)} হলে কাজ দেখানো হয়েছে। নতুন জমার তারিখ আলাদাভাবে সংরক্ষণ হয়। পুরোনো রেকর্ডে জমার তারিখ না থাকলে কাজ জমার তারিখ ধরে হিসাব দেখানো হয়।</p><h3>মোবাইল সার্ভিসের কাজ (${jobs.length})</h3>${jobs.length?`<div class="tablewrap"><table><thead><tr><th>কাস্টমার</th><th>ডিভাইস</th><th>কাজের তারিখ</th><th>ডেলিভারি</th><th>বিল</th><th>জমা</th><th>বাকি</th><th>অবস্থা</th></tr></thead><tbody>${jobRows}</tbody></table></div>`:'<div class="empty">এই তারিখে কোনো সার্ভিস কাজ পাওয়া যায়নি।</div>'}<h3 style="margin-top:14px">দ্রুত হিসাব (${quick.length})</h3>${quick.length?`<div class="tablewrap"><table><thead><tr><th>কাজ</th><th>আয়/আদায়</th><th>লাভ</th></tr></thead><tbody>${quickRows}</tbody></table></div>`:'<div class="empty">দ্রুত হিসাব পাওয়া যায়নি।</div>'}<h3 style="margin-top:14px">খরচ (${expenses.length})</h3>${expenses.length?`<div class="tablewrap"><table><thead><tr><th>বিবরণ</th><th>ক্যাটাগরি</th><th>টাকা</th></tr></thead><tbody>${expenseRows}</tbody></table></div>`:'<div class="empty">এই তারিখে কোনো খরচ পাওয়া যায়নি।</div>'}`;
+  };
+  function refreshDailySearchDefault(){const el=byId('dailySearchDate');if(el&&!el.value)el.value=bdToday()}
+  function start(){refreshDailySearchDefault();runDeliveryReminderCheck()}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+  window.addEventListener('focus',runDeliveryReminderCheck);
+  window.setInterval(runDeliveryReminderCheck,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)runDeliveryReminderCheck()});
+  const originalRender=window.renderAll;
+  if(typeof originalRender==='function')window.renderAll=function(){originalRender();refreshDailySearchDefault();runDeliveryReminderCheck()};
+})();
 </script>
 </body></html>
